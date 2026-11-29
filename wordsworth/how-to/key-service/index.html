@@ -11649,10 +11649,43 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#wordsworths-side-the-keyoperations-seam" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wordsworth's side: the KeyOperations seam
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deploying-it" class="md-nav__link">
     <span class="md-ellipsis">
       
         Deploying it
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#identity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identity
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#grants-and-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grants and roles
       
     </span>
   </a>
@@ -13485,10 +13518,43 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#wordsworths-side-the-keyoperations-seam" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wordsworth's side: the KeyOperations seam
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deploying-it" class="md-nav__link">
     <span class="md-ellipsis">
       
         Deploying it
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#identity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identity
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#grants-and-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grants and roles
       
     </span>
   </a>
@@ -13596,11 +13662,57 @@
 <p>ADR-0009: one service holds the keys, the encrypted values, the token
 registry and the reveal decision; the rest of wordsworth sees tokens only.
 This change (<code>key-service-skeleton</code>) ships the process boundary with <strong>no
-traffic</strong> — nothing in wordsworth calls it yet. The four changes split
+traffic</strong> — nothing in wordsworth calls it yet. The five changes split
 from <code>key-service-vault</code> (<code>key-service-pseudonymise</code>, <code>key-service-originals</code>,
-<code>key-service-open-limits</code>, <code>key-service-delete</code>) and <code>key-service-reveal</code> fill
+<code>key-service-open-limits</code>, <code>key-service-delete</code>, <code>key-service-reveal</code>) fill
 it in. <code>key-service-open-limits</code> adds the rate limit on <code>open</code>, its 429
-audit and <code>GET /v1/metrics</code>.</p>
+audit and <code>GET /v1/metrics</code>. <code>key-service-reveal</code> adds the two reveal
+routes, identity verification and the service's own grants/roles — still
+with no traffic from wordsworth; that is <code>key-service-cutover</code>.</p>
+<h2 id="wordsworths-side-the-keyoperations-seam">Wordsworth's side: the <code>KeyOperations</code> seam</h2>
+<p><code>key-service-cutover-seam</code> adds the interface wordsworth asks a key
+authority through (<code>wordsworth.key_operations.KeyOperations</code>:
+<code>pseudonymise</code>, <code>open_original</code>, <code>delete_document</code>) and two drivers: the
+in-process one (today's <code>Pseudonymizer</code>/<code>DurableKeyProvider</code>/
+<code>OriginalsStore</code> stack) and the service one (calls to this service's <code>/v1</code>
+routes). No caller is wired to it yet and production behaviour is
+unchanged — this section is config for a build that does nothing yet.</p>
+<p>Four settings, read by <code>wordsworth.key_operations_config</code>:</p>
+<ul>
+<li><code>WORDSWORTH_KEY_OPERATIONS</code> — <code>inprocess</code> (also when unset) or <code>service</code>.</li>
+<li><code>WORDSWORTH_KEY_SERVICE_URL</code> — base URL of this service, e.g.
+  <code>http://wordsworth-keyservice:8080</code>. Required only for <code>service</code>.</li>
+<li><code>WORDSWORTH_KEY_SERVICE_TOKEN</code> — the bearer token whose label is in this
+  service's <code>KEYSERVICE_SERVICE_TOKENS</code>. A secret: inject via SOPS+age or
+  OpenBao, never commit it, and never log it — <code>key_operations_config</code>
+  never puts it in a message. Required only for <code>service</code>.</li>
+<li><code>WORDSWORTH_KEY_SERVICE_TIMEOUT</code> — default <code>30</code> seconds per call.</li>
+</ul>
+<p><strong><code>service</code> refuses to start.</strong> Until <code>key-service-cutover-switch</code> wires a
+caller to the interface, <code>WORDSWORTH_KEY_OPERATIONS=service</code> is a setting
+that would otherwise silently do nothing — so wordsworth refuses to start
+instead, naming that change. Setting it today is only useful for the
+contract tests, which build a <code>ServiceKeyOperations</code> directly rather than
+through <code>check_startup</code>.</p>
+<p><strong>The transaction difference.</strong> The in-process driver works inside the
+caller's own database transaction and commits nothing itself — a caller
+that rolls back undoes a <code>pseudonymise</code> or <code>delete_document</code> too. The
+service driver commits on its own side before it answers; nothing is
+undone by a later rollback on the caller's side. No caller is wired to the
+service driver yet, so nothing can get this wrong today — but it is the
+first thing <code>key-service-cutover-switch</code> has to decide per operation.</p>
+<p><strong>What the contract does not compare</strong> (the two drivers' known
+differences; see <code>openspec/changes/key-service-cutover-seam/design.md</code>
+for why): which side registers a token, <code>DomainConflict</code>/<code>DocumentDeleted</code>/
+<code>RateLimited</code> (service only), the pseudonymise batch cap (service only),
+per-call audit records (service only, one per call; the in-process driver
+writes none of its own), a wrapped key that fails to unwrap
+(<code>DoesNotOpen</code> through the service, <code>KeyServiceUnavailable</code> in-process),
+the tombstone the service keeps after <code>delete_document</code> (in-process keeps
+none), which data keys survive a deletion when another live document
+still claims one, and input validation on <code>pseudonymise</code> (the service
+rejects a <code>type</code> outside <code>[A-Za-z0-9_]+</code> or a malformed domain with 422;
+the in-process driver accepts them).</p>
 <h2 id="deploying-it">Deploying it</h2>
 <p>Same image as wordsworth, a different command (the Dockerfile is otherwise
 unchanged):</p>
@@ -13645,7 +13757,72 @@ wordsworth-keyservice        # serves /health and the (still empty) /v1 surface
   buffered the whole body into memory, so an oversized request still costs
   that memory before it is refused. Every caller is wordsworth behind a
   service token, and the ingress body limit is the real bound.</li>
+<li><code>KEYSERVICE_OIDC_ISSUER</code> / <code>KEYSERVICE_OIDC_AUDIENCE</code> — required for
+  reveal; both empty (the default) means both reveal routes answer 503
+  before reading anything. See "Identity", below.</li>
+<li><code>KEYSERVICE_OIDC_JWKS_URL</code> — default empty (discovered from the issuer).
+  Set this to bypass discovery, e.g. to reach Keycloak at its in-cluster
+  address while <code>KEYSERVICE_OIDC_ISSUER</code> stays the public realm URL.</li>
+<li><code>KEYSERVICE_ALLOW_GLOBAL_GRANTS</code> — default <code>false</code>. Whether an unscoped
+  grant (no <code>document_id</code>) may authorize a reveal on every document.</li>
+<li><code>KEYSERVICE_VC_PUBLIC_KEY</code> / <code>KEYSERVICE_VC_EXPECTED_VCT</code> /
+  <code>KEYSERVICE_VC_EXPECTED_ISSUER</code> / <code>KEYSERVICE_VC_REQUIRED</code> — the optional
+  EUDI-aligned VC gate (ADR-0003), narrowing a grant further when a
+  presentation is sent in a reveal request's <code>vc</code> field. The public key is
+  off (and the gate inert) unless <code>KEYSERVICE_VC_PUBLIC_KEY</code> is set.</li>
+<li><code>KEYSERVICE_REVEAL_MAX_TOKENS</code> — default <code>10000</code>. Max distinct tokens per
+  <code>POST /v1/reveal</code> call; 413 beyond it, checked before anything else but
+  the service token. A document with more distinct tokens cannot be
+  revealed until this is raised.</li>
 </ul>
+<h2 id="identity">Identity</h2>
+<p>A reveal names a <em>person</em>, separately from the service token that names
+the <em>calling service</em>: the raw Keycloak JWT wordsworth received (the
+bearer behind oauth2-proxy), forwarded in the request body's <code>assertion</code>
+field — never trusted from a header. The service verifies it itself, under
+its own <code>KEYSERVICE_OIDC_*</code> settings, reusing wordsworth's
+<code>access_identity.Verifier.oidc</code> and <code>email_from</code> unchanged and adding the
+one check that module does not perform: a token whose <code>nbf</code> lies in the
+future is refused too. Every refusal — missing, forged, expired,
+not-yet-valid, wrong issuer, or foreign audience — is the same
+<code>401 {"detail": "assertion not accepted"}</code>, so a caller cannot distinguish
+them. A Cloudflare Access assertion is refused the same way: this
+service's <code>Verifier</code> only ever names one OIDC issuer (Keycloak), and an
+Access token simply fails that issuer/audience check like any other.</p>
+<p><code>KEYSERVICE_OIDC_AUDIENCE</code> (recommended <code>wordsworth-keyservice</code>) separates
+differently depending on how Keycloak adds it to a token:</p>
+<ul>
+<li>with an audience mapper on wordsworth's client, every token wordsworth
+  receives carries it — the audience then keeps out tokens issued to other
+  clients of the realm, and nothing more: any live wordsworth session
+  token is accepted by the service once it has a valid signature and a
+  grant;</li>
+<li>with an optional client scope requested only when a person reveals, only
+  tokens obtained for a reveal carry it, so a token wordsworth could replay
+  exists only around a reveal. That needs a step-up request in the console
+  and is the cutover's choice, not built here.</li>
+</ul>
+<p><strong>The replay residual</strong>: a session token forwarded for a reveal is a
+bearer credential for as long as it is valid — up to Keycloak's token
+lifetime with the first (mapper) choice, or until the step-up scope's
+token expires with the second. Neither this service nor wordsworth
+invalidates a token after one use; treat the forwarding path (wordsworth
+to the service) as carrying a short-lived but replayable secret, and keep
+it off any log.</p>
+<p>There is no "authentication off" mode for reveal: the recipient is always
+checked. Without <code>KEYSERVICE_OIDC_ISSUER</code> and <code>KEYSERVICE_OIDC_AUDIENCE</code>
+both routes answer 503 before reading anything.</p>
+<h2 id="grants-and-roles">Grants and roles</h2>
+<p>The service decides a reveal from its own <code>grants</code> and <code>roles</code> tables —
+copies of wordsworth's shape, enforced by the same pure
+<code>wordsworth.grants.authorize</code>/<code>permitted_types</code> and
+<code>wordsworth.vc.apply_vc_gate</code>, reused unchanged. <code>wordsworth-keyservice-init</code>
+ensures the admin role (<code>beheerder</code>) exists, with every known PII type,
+the same way <code>wordsworth.bootstrap.ensure_admin_role</code> does on wordsworth's
+own database — an existing role, active or not, is left untouched. No
+management endpoint exists yet to issue a grant, revoke one, or create or
+toggle a role: until <code>key-service-cutover</code>, those are rows seeded
+directly (an operator task, or a test fixture).</p>
 <h2 id="the-wire-between-wordsworth-and-the-service">The wire between wordsworth and the service</h2>
 <p><code>open</code> returns the original in plaintext over HTTP on this link, and <code>seal</code>
 receives it the same way — encryption at rest does not cover it. The link's
@@ -13739,6 +13916,18 @@ volume is built in any key-service change yet (see ADR-0009's residuals).</p>
   nothing was decided. A 409 instead means the backend answered and refused
   it, or the sealed object itself does not authenticate; both are audited as
   <code>open_failed</code>.</li>
+<li><strong>Both reveal routes return 503 <code>reveal not configured</code></strong>:
+  <code>KEYSERVICE_OIDC_ISSUER</code> or <code>KEYSERVICE_OIDC_AUDIENCE</code> is unset — there is
+  no override, by design.</li>
+<li><strong>A reveal returns 401 <code>assertion not accepted</code></strong>: the caller's identity
+  provider token failed verification for one of several reasons (see
+  "Identity", above) — the body never says which one.</li>
+<li><strong><code>POST /v1/reveal</code> returns 503 <code>key service unavailable</code></strong>: OpenBao gave
+  no answer about a mapping key needed to resolve a requested token; no
+  audit record is written, since nothing was decided. A reveal that
+  resolves zero tokens (a wrong grant/document combination, or tokens none
+  of which are registered or authorised) is still a 200 — that silence is
+  the point (design.md "Why the existence oracle stays closed").</li>
 </ul>
 <h2 id="not-yet-enforced">Not yet enforced</h2>
 <p><strong>The NetworkPolicy that admits only wordsworth's pods does not exist yet</strong>

@@ -12266,10 +12266,54 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#delete-v1originalsdocument_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DELETE /v1/originals/{document_id}
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#delete-v1documentsdocument_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DELETE /v1/documents/{document_id}
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#get-v1metrics" class="md-nav__link">
     <span class="md-ellipsis">
       
         GET /v1/metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#post-v1revealdecide" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        POST /v1/reveal/decide
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#post-v1reveal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        POST /v1/reveal
       
     </span>
   </a>
@@ -13563,10 +13607,54 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#delete-v1originalsdocument_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DELETE /v1/originals/{document_id}
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#delete-v1documentsdocument_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DELETE /v1/documents/{document_id}
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#get-v1metrics" class="md-nav__link">
     <span class="md-ellipsis">
       
         GET /v1/metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#post-v1revealdecide" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        POST /v1/reveal/decide
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#post-v1reveal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        POST /v1/reveal
       
     </span>
   </a>
@@ -13611,8 +13699,9 @@ deployment, its database and failure modes.</p>
 <p>The surface grows one change at a time: the process boundary and its
 authentication (<code>key-service-skeleton</code>), <code>POST /v1/pseudonymise</code>
 (<code>key-service-pseudonymise</code>), seal and open (<code>key-service-originals</code>), the
-rate limit, its 429 audit and <code>GET /v1/metrics</code> (<code>key-service-open-limits</code>,
-this one), then <code>key-service-delete</code> and <code>key-service-reveal</code>.</p>
+rate limit, its 429 audit and <code>GET /v1/metrics</code> (<code>key-service-open-limits</code>),
+the two deletions and the key-lifecycle chain (<code>key-service-delete</code>), and
+the two reveal routes below (<code>key-service-reveal</code>, this one).</p>
 <h2 id="get-health"><code>GET /health</code></h2>
 <p>Liveness probe. No <code>Authorization</code> header needed.</p>
 <ul>
@@ -13833,6 +13922,89 @@ tampered sealed object never returns plaintext.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="delete-v1originalsdocument_id"><code>DELETE /v1/originals/{document_id}</code></h2>
+<p>Crypto-shredding (ADR-0008): destroys every <code>document_keys</code> row sealed for
+<code>document_id</code> and evicts them from this process's unwrap cache. Idempotent —
+a second call destroys nothing. Which rows a deletion destroys when an
+object key is shared between documents is an open question of
+<code>key-service-delete</code>'s proposal, settled before <code>key-service-cutover</code> sends
+any traffic; today every row the service sealed for the document goes.</p>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Status</th>
+<th>Body</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>no or unknown service token</td>
+<td>401</td>
+<td><code>{"detail": "invalid or missing service token"}</code></td>
+</tr>
+<tr>
+<td>otherwise</td>
+<td>200</td>
+<td><code>{"destroyed": n}</code> — <code>n</code> is 0 the second time</td>
+</tr>
+</tbody>
+</table>
+<p>After this call, <code>POST /v1/originals/{document_id}/open</code> for any of this
+document's object keys answers 404 (<code>key-service-originals</code>).</p>
+<p>One <code>access_audit</code> record per call (<code>event = "delete_originals"</code>, the
+count) and one key-lifecycle event (<code>action = "keys_destroyed"</code>, the
+document, the destroyed key ids) — both in the transaction that destroys
+the keys.</p>
+<h2 id="delete-v1documentsdocument_id"><code>DELETE /v1/documents/{document_id}</code></h2>
+<p>Destroys the document's keys (as above), removes its token-registry rows,
+every <code>pii_mappings</code> row no other document is still registered for, and
+every grant scoped to the document (<code>grants.document_id</code> = the id) — an
+unscoped grant survives. Leaves a tombstone that keeps only the document's
+id and domain.</p>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Status</th>
+<th>Body</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>no or unknown service token</td>
+<td>401</td>
+<td><code>{"detail": "invalid or missing service token"}</code></td>
+</tr>
+<tr>
+<td>document already tombstoned</td>
+<td>200</td>
+<td><code>{"keys": 0, "tokens": 0, "mappings": 0, "grants": n}</code> — the tombstone is unchanged; <code>grants</code> counts any scoped grant created since (normally 0)</td>
+</tr>
+<tr>
+<td>document never seen (no <code>known_documents</code> row)</td>
+<td>200</td>
+<td><code>{"keys": 0, "tokens": 0, "mappings": 0, "grants": n}</code> — no tombstone is written (the service does not know a domain to write); a grant may still name the id and is deleted and counted; a later <code>pseudonymise</code> of the id registers it fresh</td>
+</tr>
+<tr>
+<td>otherwise</td>
+<td>200</td>
+<td><code>{"keys": n, "tokens": n, "mappings": n, "grants": n}</code></td>
+</tr>
+</tbody>
+</table>
+<p>A value another document still holds survives, also when that other
+document is being pseudonymised at the same moment (the registry lock
+decides "no other document holds this token" the same way for both, so the
+mapping is kept whichever commits first). After this call, <code>POST
+/v1/pseudonymise</code> or <code>POST /v1/originals/{document_id}/seal</code> of the same id
+answers 410.</p>
+<p>One <code>access_audit</code> record per call (<code>event = "delete_document"</code>, the
+counts) and one key-lifecycle event (<code>action = "document_deleted"</code>, the
+document, the destroyed key ids, the deleted grant ids) — both in the
+transaction that does the deletion. Never a 404: a deletion must not be
+blockable, and wordsworth may delete a document that was never
+pseudonymised.</p>
 <h2 id="get-v1metrics"><code>GET /v1/metrics</code></h2>
 <p>Prometheus text format, behind the same service token as every other <code>/v1</code>
 route — no change to <code>ServiceTokenMiddleware</code>, since it already covers every
@@ -13866,13 +14038,173 @@ middleware, so there is no rule for this route to be exempt from.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="post-v1revealdecide"><code>POST /v1/reveal/decide</code></h2>
+<p>Is this caller covered for this document, and for which types. Decides
+only — decrypts nothing, writes no record (design.md "Requests", "Order
+inside the service"). wordsworth calls this before reading anything of its
+own about the document (<code>key-service-cutover</code>); this change ships the
+route with no traffic.</p>
+<p>Request (JSON):</p>
+<pre><code class="language-json">{
+  &quot;document_id&quot;: &quot;3fa85f64-5717-4562-b3fc-2c963f66afa6&quot;,
+  &quot;grant_id&quot;: &quot;a1b2c3&quot;,
+  &quot;types&quot;: [&quot;PERSON&quot;],
+  &quot;assertion&quot;: &quot;&lt;the raw Keycloak JWT wordsworth received&gt;&quot;,
+  &quot;vc&quot;: null
+}
+</code></pre>
+<p><code>types</code> null or absent means "everything the grant permits". The person is
+identified by <code>assertion</code> — a signed assertion the service verifies itself
+(see the how-to's "Identity" section) — never by the calling service's
+token, which only names <em>which service</em> is calling.</p>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Status</th>
+<th>Body</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>no or unknown service token</td>
+<td>401</td>
+<td><code>{"detail": "invalid or missing service token"}</code></td>
+</tr>
+<tr>
+<td>malformed body</td>
+<td>422</td>
+<td>validation detail</td>
+</tr>
+<tr>
+<td><code>KEYSERVICE_OIDC_ISSUER</code> or <code>KEYSERVICE_OIDC_AUDIENCE</code> unset</td>
+<td>503</td>
+<td><code>{"detail": "reveal not configured"}</code></td>
+</tr>
+<tr>
+<td>assertion missing, forged, expired, not yet valid, wrong issuer, or foreign audience</td>
+<td>401</td>
+<td><code>{"detail": "assertion not accepted"}</code>, the same body for every reason</td>
+</tr>
+<tr>
+<td>unknown grant, revoked, expired, scoped to another document or recipient, another domain, unknown document, or a global grant not allowed</td>
+<td>403</td>
+<td><code>{"detail": "grant not applicable"}</code></td>
+</tr>
+<tr>
+<td>covered, a presented VC is rejected</td>
+<td>403</td>
+<td><code>{"detail": "vc rejected: &lt;reason&gt;"}</code></td>
+</tr>
+<tr>
+<td>covered, document tombstoned</td>
+<td>410</td>
+<td><code>{"detail": "document deleted"}</code></td>
+</tr>
+<tr>
+<td>otherwise</td>
+<td>200</td>
+<td><code>{"document_id": "...", "authorized_types": [...], "withheld_types": [...]}</code></td>
+</tr>
+</tbody>
+</table>
+<p>Never 404 or 409. No statement reads <code>known_documents</code>, <code>document_tokens</code>,
+<code>pii_mappings</code> or <code>key_vault</code> for a grant that fails before the document is
+read (design.md "Order inside the service").</p>
+<h2 id="post-v1reveal"><code>POST /v1/reveal</code></h2>
+<p>Decides again, from scratch — no decision id, no state shared with a
+prior <code>decide</code> call — and reveals the requested tokens that are
+registered for the document and of an authorised type. Request: the
+<code>decide</code> body plus <code>tokens</code> (the distinct tokens in the document's current
+text) and <code>view</code> (<code>"text"</code> or <code>"pdf"</code>).</p>
+<pre><code class="language-json">{
+  &quot;document_id&quot;: &quot;3fa85f64-5717-4562-b3fc-2c963f66afa6&quot;,
+  &quot;grant_id&quot;: &quot;a1b2c3&quot;,
+  &quot;types&quot;: null,
+  &quot;assertion&quot;: &quot;&lt;the raw Keycloak JWT&gt;&quot;,
+  &quot;vc&quot;: null,
+  &quot;tokens&quot;: [&quot;[PERSON:5c93c3df]&quot;],
+  &quot;view&quot;: &quot;text&quot;
+}
+</code></pre>
+<p>At most <code>KEYSERVICE_REVEAL_MAX_TOKENS</code> (default 10000) tokens; more is
+answered 413, checked before anything else but the service token.</p>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Status</th>
+<th>Body</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>no or unknown service token</td>
+<td>401</td>
+<td><code>{"detail": "invalid or missing service token"}</code></td>
+</tr>
+<tr>
+<td>malformed body</td>
+<td>422</td>
+<td>validation detail</td>
+</tr>
+<tr>
+<td>more tokens than the limit</td>
+<td>413</td>
+<td><code>{"detail": "too many tokens (limit N)"}</code>, nothing decrypted</td>
+</tr>
+<tr>
+<td>not configured / assertion rejected / grant refusal / VC rejected / tombstoned</td>
+<td>same as <code>decide</code>, above</td>
+<td>same</td>
+</tr>
+<tr>
+<td>covered, Transit unreachable or sealed</td>
+<td>503</td>
+<td><code>{"detail": "key service unavailable"}</code>, no record</td>
+</tr>
+<tr>
+<td>otherwise</td>
+<td>200</td>
+<td>see below</td>
+</tr>
+</tbody>
+</table>
+<p>A token not registered for this document, not of an authorised type, with
+no mapping, or whose key does not resolve, is left out of the answer
+silently — the response never says whether it exists elsewhere. 200 body:</p>
+<pre><code class="language-json">{
+  &quot;document_id&quot;: &quot;3fa85f64-5717-4562-b3fc-2c963f66afa6&quot;,
+  &quot;authorized_types&quot;: [&quot;PERSON&quot;],
+  &quot;withheld_types&quot;: [],
+  &quot;resolved_tokens&quot;: [&quot;[PERSON:5c93c3df]&quot;],
+  &quot;resolved_types&quot;: [&quot;PERSON&quot;],
+  &quot;values&quot;: {&quot;[PERSON:5c93c3df]&quot;: &quot;Jan Jansen&quot;},
+  &quot;audit&quot;: {&quot;seq&quot;: 1, &quot;hash&quot;: &quot;...&quot;, &quot;actor&quot;: &quot;ontvanger@example.com&quot;,
+            &quot;grant_id&quot;: &quot;a1b2c3&quot;, &quot;caller&quot;: &quot;ontvanger@example.com&quot;}
+}
+</code></pre>
+<p><code>values</code> is present only for <code>view = "text"</code>; the PDF view's body has no
+<code>values</code> key at all — the PDF is drawn from the original page, never
+assembled here. One <code>access_audit</code> record per successful call
+(<code>event = "reveal"</code>): the document, the calling service, the verified
+caller, the grant's recipient (<code>actor</code>), <code>grant_id</code> (and <code>role</code> /
+<code>global_by_role</code> where the grant has a role), <code>view</code>, <code>requested_types</code>,
+<code>requested_all</code>, <code>authorized_types</code>, the resolved <code>pseudonyms</code>, their
+<code>types</code> and AVG <code>categories</code> — never a clear value. A refusal (any status
+above but 200) writes no record and no log line names its cause, an id, or
+the document's existence or state.</p>
 <h2 id="not-in-this-change">Not in this change</h2>
 <ul>
 <li><code>service_state</code>'s own schema and drift test — see the how-to.</li>
 <li>The alert on open volume (a homelab manifest) and the scraper's own
   service token (a homelab PR) — see the how-to.</li>
-<li>The two deletions and the key-lifecycle chain — see <code>key-service-delete</code>.</li>
-<li>Reveal and identity verification — see <code>key-service-reveal</code>.</li>
+<li>Which key rows a deletion destroys when an object key is shared between
+  documents, and wordsworth calling these routes — both
+  <code>key-service-cutover</code>.</li>
+<li>Grant/role <em>management</em> endpoints (issue, revoke, create role, toggle a
+  role) — <code>key-service-cutover</code>; grants and roles are seeded as rows until
+  then.</li>
 <li><code>POST /v1/export</code> — see <code>key-export-escrow</code>.</li>
 </ul>
 

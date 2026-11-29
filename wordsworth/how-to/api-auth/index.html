@@ -13533,7 +13533,6 @@ of them: what a caller may do depends on whether its label is on
 <code>WORDSWORTH_GRANT_ISSUER_LABELS</code> (the issuer list).</p>
 <p><strong>A key alone opens:</strong></p>
 <ul>
-<li><code>POST /ingest</code> (whether ingest needs its own label is issue #431);</li>
 <li><code>/</code>, <code>/openapi.json</code>, <code>/docs</code>, <code>/docs/oauth2-redirect</code>, <code>/redoc</code>: they
   describe the routes, not the corpus;</li>
 <li><code>/console/logout</code>;</li>
@@ -13552,14 +13551,23 @@ or corpus metadata, or changes what a reader sees:</p>
   <code>/dossiers/{id}/topics</code>;</li>
 <li>writes: <code>POST /documents/{id}/feedback</code>, <code>POST /dossiers/{id}/topics</code>,
   <code>PATCH /topics/{id}</code>, <code>POST /topics/{id}/label</code>,
-  <code>POST /dossiers/{id}/summaries</code>, <code>POST /reprocess</code>;</li>
+  <code>POST /dossiers/{id}/summaries</code>, <code>POST /reprocess</code>, and <code>POST /ingest</code>
+  (since #526: an upload writes documents and dossier memberships every
+  reader then sees, and uses OCR, NER and embedding time);</li>
 <li>every console page that shows the corpus, <code>/console/combinations</code> included.</li>
 </ul>
 <p>On the API routes the check is declared on the route, so it runs <strong>before</strong>
 parameter validation and before any lookup: a caller without corpus read gets
 the same <code>403 caller not authorized for corpus read</code> for an id that exists, one
 that does not, and a request with a parameter missing. (A body that is not JSON
-still answers 422 first, to anyone; that says nothing about the corpus.)</p>
+still answers 422 first, to anyone; that says nothing about the corpus.)
+<code>POST /ingest</code> refuses even earlier: before the upload is read at all, so a
+caller without corpus read cannot make the server spool his PDFs. (Only
+<code>/ingest</code> does this; other routes with a body, <code>POST /datasets/pseudonymize</code>
+included, still read it before they refuse, and nothing they read is kept.)</p>
+<p>Whoever calls <code>/ingest</code> (the thin client, a connector, an orchestrator) needs a
+key whose label is on the read list. With the read list empty, any key still
+ingests, as before.</p>
 <p><strong>The issuer list</strong> guards <code>GET/POST /roles</code> and the role changes,
 <code>POST /grants</code>, <code>POST /grants/{id}/revoke</code>, <code>POST /datasets/pseudonymize</code> (a
 dataset run is a token lookup, see

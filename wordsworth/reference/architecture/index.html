@@ -12098,6 +12098,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-key-service-seam" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The key-service seam
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -13518,6 +13529,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-key-service-seam" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The key-service seam
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -13689,6 +13711,33 @@ object store (<a href="../../explanation/adr/0008-envelope-encryption-of-origina
   <code>read_original</code>'s legacy-plaintext path -- until <code>originals-ocr-sealed</code>
   seals it too.</li>
 </ul>
+<h2 id="the-key-service-seam">The key-service seam</h2>
+<p>ADR-0009 moves the keys, the encrypted mapping and the token registry
+behind their own process. <code>key-service-cutover-seam</code> ships the interface
+wordsworth asks of either, <code>wordsworth.key_operations.KeyOperations</code> —
+<code>pseudonymise(document_id, domain, items)</code>, <code>open_original(document_id,
+object_key, purpose)</code> and <code>delete_document(document_id)</code> — with two
+drivers: <code>InProcessKeyOperations</code> over today's <code>Pseudonymizer</code>/
+<code>DurableKeyProvider</code>/<code>OriginalsStore</code> stack, and <code>ServiceKeyOperations</code>
+over the key service's <code>/v1</code> routes. Driver selection is
+<code>WORDSWORTH_KEY_OPERATIONS</code> (<code>inprocess</code>, the default, or <code>service</code>; see
+<a href="../../how-to/key-service/">the key-service how-to</a>). No caller is wired to
+the interface yet — production behaviour is unchanged until
+<code>key-service-cutover-switch</code>.</p>
+<p><strong>Not <code>KeyProvider</code>/<code>MappingStore</code>.</strong> Those hand key material and
+ciphertext straight to the caller (<code>key.material</code>, <code>mapping.ciphertext</code>) —
+a service driver must never return either (ADR-0009: only reveal returns a
+clear value), so neither interface could grow a service implementation
+without a method that raises on half its surface, which is a fallback in
+disguise. <code>KeyOperations</code> is built from operations instead: what a caller
+asks a key authority to <em>do</em>, never what it <em>holds</em>.</p>
+<p><strong>The transaction contract differs by driver</strong>, not by caller code: the
+in-process driver works inside the caller's own session and commits
+nothing itself (a caller's rollback undoes it); the service driver commits
+on its own side before it answers, so a caller's later rollback cannot
+undo it. <code>openspec/changes/key-service-cutover-seam/design.md</code> lists
+everything else the two drivers are known to differ on and that the
+contract tests therefore assert separately rather than compare.</p>
 <h2 id="configuration">Configuration</h2>
 <ul>
 <li><strong>Secrets</strong> via SOPS+age or OpenBao only — never hardcoded, never client-side,
