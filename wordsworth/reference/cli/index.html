@@ -12239,6 +12239,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#wordsworth-maintenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        wordsworth-maintenance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#wordsworth-release-deleted-keys" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -13763,6 +13774,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#wordsworth-maintenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        wordsworth-maintenance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#wordsworth-release-deleted-keys" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14162,6 +14184,30 @@ with <code>--dry-run</code>); released members keep theirs.</p>
 </code></pre>
 <p>See <a href="../../how-to/deleting-documents/">deleting documents</a> for what goes, what
 stays, and <code>DELETE /documents/{id}</code> / <code>DELETE /dossiers/{id}</code> over the API.</p>
+<h2 id="wordsworth-maintenance"><code>wordsworth-maintenance</code></h2>
+<p>Turns maintenance mode on or off, or reports its state. A server-side console
+script, run where wordsworth's database is reachable, like <code>wordsworth-delete</code>
+— <code>wordsworth</code> itself is the stdlib HTTP client with no database access, so
+this is not a <code>wordsworth</code> subcommand.</p>
+<pre><code class="language-bash">wordsworth-maintenance on --actor &lt;who&gt;
+wordsworth-maintenance off --actor &lt;who&gt;
+wordsworth-maintenance status
+</code></pre>
+<p><strong>This change only records the state: nothing refuses a write yet.</strong> The
+state is derived from the key-lifecycle audit stream (no cache, no new
+table), so every replica follows at once. <code>--actor</code> is required for <code>on</code> and
+<code>off</code> and is recorded as the event's actor; there is no further role check —
+whoever can run this already holds wordsworth's database credentials.</p>
+<p><code>on</code> and <code>off</code> commit and exit 0 even when the state already was the one
+asked for; a repeated <code>on</code> (or <code>off</code>) then writes no second event, and the
+printed line says so with <code>"wrote": false</code>:</p>
+<pre><code class="language-json">{&quot;maintenance&quot;: &quot;on&quot;, &quot;since&quot;: &quot;2026-11-29T12:00:00+00:00&quot;, &quot;actor&quot;: &quot;mark&quot;, &quot;wrote&quot;: false}
+</code></pre>
+<p><code>status</code> prints the same shape without <code>wrote</code>:</p>
+<pre><code class="language-json">{&quot;maintenance&quot;: &quot;off&quot;, &quot;since&quot;: null, &quot;actor&quot;: null}
+</code></pre>
+<p>A usage error (for example <code>on</code> without <code>--actor</code>) exits 2 and writes
+nothing.</p>
 <h2 id="wordsworth-release-deleted-keys"><code>wordsworth-release-deleted-keys</code></h2>
 <p>Releases the <code>object_key</code> of documents deleted before
 <code>deleted-document-releases-object-key</code>: a deletion now does this itself, in
