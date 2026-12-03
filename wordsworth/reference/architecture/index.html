@@ -12109,6 +12109,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#maintenance-mode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance mode
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -13540,6 +13551,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#maintenance-mode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance mode
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -13738,6 +13760,64 @@ on its own side before it answers, so a caller's later rollback cannot
 undo it. <code>openspec/changes/key-service-cutover-seam/design.md</code> lists
 everything else the two drivers are known to differ on and that the
 contract tests therefore assert separately rather than compare.</p>
+<h2 id="maintenance-mode">Maintenance mode</h2>
+<p>The switch's migration (<code>key-service-cutover-switch</code>) copies key state into
+the key service and verifies the copy; a write of that state during the copy
+would make the copy inconsistent. <code>wordsworth.maintenance</code> holds the state
+(the latest <code>maintenance_entered</code>/<code>maintenance_left</code> event in
+<code>key_lifecycle_events</code>, read fresh on every check, no cache) and the shared
+check, <code>refuse_if_on</code>.</p>
+<p>Over HTTP, <code>MaintenanceGate</code> (<code>wordsworth.read_gate_maintenance</code>, re-exported
+as <code>read_gate.MaintenanceGate</code>) is a declared gate like the caller-right
+gates: while maintenance is on it answers 503 with <code>Retry-After: 60</code> and a
+detail naming maintenance. It is declared <strong>last</strong>, after the route's
+caller-right gate, so a caller that gate would refuse anyway still gets its
+own 403 — maintenance only decides once the caller is already allowed to
+write. <code>GateFirst</code> runs it, like the other declared gates, before FastAPI
+reads the request body, so a paused upload is never spooled. An app-level
+handler, <code>@app.exception_handler(maintenance.MaintenanceOn)</code>, maps the same
+exception to the same 503 when it is raised from inside a route body instead.</p>
+<p>Seventeen routes pause this way: the three uploads (<code>POST /ingest</code>,
+<code>POST /reprocess</code>, <code>POST /datasets/pseudonymize</code>), the two deletions
+(<code>DELETE /documents/{document_id}</code>, <code>DELETE /dossiers/{dossier_id}</code>), the six
+role and group-role writes (<code>POST /roles</code>, <code>PUT /roles/{name}/types</code>,
+<code>POST /roles/{name}/deactivate</code>, <code>POST /roles/{name}/activate</code>,
+<code>PUT /group-roles/{group}/{role}</code>, <code>DELETE /group-roles/{group}/{role}</code>), the
+two grant writes (<code>POST /grants</code>, <code>POST /grants/{grant_id}/revoke</code>) and the
+four console role writes (<code>POST /console/roles</code>, <code>POST /console/roles/switch</code>,
+<code>POST /console/group-roles</code>, <code>POST /console/group-roles/delete</code>) — the same
+database <code>key-service-cutover-switch</code>'s migration copies and verifies.
+Deletion is paused too, so the migration's verification needs no tolerance
+for a deletion mid-copy.</p>
+<p>Not paused, on purpose: every GET, reveal and <code>reveal.pdf</code>, feedback, topics,
+topic labels, summaries, the console's topic and combination writes, console
+login, and the console's <code>GET /roles</code> page — none of them touches the state
+the migration copies.</p>
+<p>On the three uploads the caller's right is checked by a declared gate before
+the maintenance gate runs, so an unauthorised caller still gets its own 403.
+On the other fourteen the caller's right is checked in the body (or, for the
+two deletions, in <code>gates.delete</code> called from the body), so the maintenance
+503 comes first there and tells an unauthorised caller only that writes are
+paused.</p>
+<p>Reads stay up throughout — nothing but a paused write checks the state, so a
+read never pays for the query. Because the state is read fresh on every
+check, every replica follows the moment it is switched, without a restart.
+The inventory (<code>tests/route_rows.py</code>) declares each paused route with
+<code>Row.paused=True</code>, checked both ways against <code>read_gate.declares_maintenance</code>
+by <code>tests/test_route_inventory_paused.py</code>.</p>
+<p>The command-line writers pause the same way, outside any route:
+<code>backfill_pseudonyms.py</code>, <code>ingest_corpus.py</code> (and <code>ingest_manifest.py</code>, its
+<code>--manifest</code> path), <code>delete_cli.py</code> and <code>seal_originals.py</code> call
+<code>maintenance.refuse_if_on_factory</code> before the first write of a run and again
+before each unit (a document or object), outside any per-item
+<code>try</code>/<code>except</code> -- the per-unit check must not become one document's failure.
+Each of their <code>main</code> turns <code>MaintenanceOn</code> into its message on stderr and
+exits 75 (<code>EX_TEMPFAIL</code>); a <code>--dry-run</code> writes nothing and is not refused.
+<code>reprocess.py</code> has no <code>main</code> -- reached only through <code>POST /reprocess</code>, its
+<code>run</code> raises <code>MaintenanceOn</code> and the app-level handler above answers with the
+same 503. Not guarded: <code>ingest_existing.py</code> (reached only through
+<code>POST /ingest</code>, already paused there) and the commands that write no key,
+mapping, registry, role, group-mapping or grant row.</p>
 <h2 id="configuration">Configuration</h2>
 <ul>
 <li><strong>Secrets</strong> via SOPS+age or OpenBao only — never hardcoded, never client-side,

@@ -13694,6 +13694,10 @@ die hem noemt, onmiddellijk; <code>PUT</code> op een onbekende rol is 404.</p>
 <pre><code class="language-sh">curl -XPUT $API/group-roles/hr-afdeling/HR
 curl -XDELETE $API/group-roles/hr-afdeling/HR
 </code></pre>
+<p>In onderhoudsmodus antwoorden de rol- en groep-rol-schrijfacties — de
+API-routes hierboven én de rollen-sectie van de console — met 503 en
+<code>Retry-After: 60</code>; de consolepagina's zelf blijven bereikbaar
+(<a href="../../reference/architecture/#maintenance-mode">maintenance mode</a>).</p>
 <p><code>caller_holds_role</code> beslist nu over twee bronnen — een grant op naam, of een
 groep op de verzekerde aanmelding — met dezelfde regel voor beide: eerst wordt
 gecontroleerd of de rol bestaat en actief is, pas dan wie hem houdt. Dit gebruikt

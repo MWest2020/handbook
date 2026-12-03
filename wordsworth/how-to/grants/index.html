@@ -13673,7 +13673,9 @@ can reveal what it allows). In that mode, treat <code>grant_id</code>s as secret
 <p>HTTP: <code>POST /grants</code> <code>{recipient, allowed_types, document_id?, expires_at?}</code> → 201
 with the grant metadata (including <code>grant_id</code>). <code>--document</code> scopes the grant to a
 single document and is <strong>required by default</strong> — see the next section. A
-naive/invalid <code>expires_at</code> → 400.</p>
+naive/invalid <code>expires_at</code> → 400.
+In maintenance mode <code>POST /grants</code> answers 503 with <code>Retry-After: 60</code> instead
+(<a href="../../reference/architecture/#maintenance-mode">maintenance mode</a>).</p>
 <h2 id="who-may-issue-a-grant">Who may issue a grant</h2>
 <p>A grant is the key to clear PII: whoever can mint one can reveal everything it
 allows. That is a smaller circle than "everyone with an API key", so it has its
@@ -13793,6 +13795,9 @@ implicitly by any level.</p>
 <h2 id="revoke">Revoke</h2>
 <pre><code class="language-sh">wordsworth grant revoke &lt;grant_id&gt;        # POST /grants/{id}/revoke  (idempotent)
 </code></pre>
+<p>In maintenance mode <code>POST /grants/{grant_id}/revoke</code> answers 503 with
+<code>Retry-After: 60</code> instead
+(<a href="../../reference/architecture/#maintenance-mode">maintenance mode</a>).</p>
 <p>After revocation, <code>POST /documents/{id}/reveal</code> with that grant returns 403.
 The <code>grant_revoked</code> record names who revoked it: the authenticated caller's
 label, or <code>onbekend</code> when auth is off, the same as <code>grant_issued</code> names who
@@ -13954,6 +13959,9 @@ as part of the rollout:</p>
 <p><code>sh
 wordsworth-backfill-pseudonyms --dry-run   # telt eerst
 wordsworth-backfill-pseudonyms</code></p>
+<p>In maintenance mode the second form exits 75 and prints the maintenance
+message on stderr instead of writing; <code>--dry-run</code> still runs
+(<a href="../../reference/architecture/#maintenance-mode">maintenance mode</a>).</p>
 <p>Backfilled rows are marked <code>backfilled</code>, not <code>minted</code>: reading stored text
 cannot tell whether a token was minted there or arrived before the guard
 existed. That difference should be visible to whoever investigates an incident,

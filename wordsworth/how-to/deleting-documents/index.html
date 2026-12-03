@@ -13954,7 +13954,10 @@ through.</p>
 <pre><code class="language-bash">curl -XDELETE $API/documents/&lt;document-id&gt;
 </code></pre>
 <p>404 for an unknown id, 403 for a caller who may not. The API has no dry run —
-the CLI is where a human looks first.</p>
+the CLI is where a human looks first. In maintenance mode <code>DELETE
+/documents/{id}</code> and <code>DELETE /dossiers/{id}</code> answer 503 with
+<code>Retry-After: 60</code> instead
+(<a href="../../reference/architecture/#maintenance-mode">maintenance mode</a>).</p>
 <h2 id="the-cli">The CLI</h2>
 <pre><code class="language-bash">wordsworth-delete &lt;document-id&gt; [&lt;document-id&gt; ...] --actor &lt;who&gt; --dry-run
 wordsworth-delete &lt;document-id&gt; [&lt;document-id&gt; ...] --actor &lt;who&gt;
@@ -13964,7 +13967,8 @@ path as a real run, and stops before the first removal; <code>keys_destroyed</co
 the number of data keys a real run would destroy, and every key still exists
 afterwards. <code>--actor</code> is required
 and checked the same way as above; there is no implicit "whoever is running
-this".</p>
+this". In maintenance mode the second form exits 75 and prints the
+maintenance message on stderr instead; <code>--dry-run</code> still runs.</p>
 <p>Each document commits on its own, like <code>wordsworth-dedupe</code> — a failure
 partway through a multi-document run leaves only the untouched ones for a
 rerun, and removing what a previous run already removed is a no-op (the state

@@ -14042,7 +14042,9 @@ manifest must pass, and <code>WORDSWORTH_BACKEND_ENV=homelab</code> is required.
 <code>--manifest</code>, behaviour is unchanged.</p>
 <p>Both forms exit non-zero and print <code>key service unavailable</code> on stderr when
 the key service refuses, and do not go on to the next file — unlike a parse
-or anonymize failure, which is reported per file while the run continues.</p>
+or anonymize failure, which is reported per file while the run continues.
+In maintenance mode both forms exit 75 and print the maintenance message on
+stderr instead of starting a new file (<a href="../architecture/#maintenance-mode">maintenance mode</a>).</p>
 <h2 id="wordsworth-dossier-uit-herkomst-and-wordsworth-dossier-hernoem"><code>wordsworth-dossier-uit-herkomst</code> and <code>wordsworth-dossier-hernoem</code></h2>
 <p>Correcting a classification, without guessing.</p>
 <pre><code class="language-bash">wordsworth-dossier-uit-herkomst herkomst.jsonl --weg-uit &quot;corpus-2026-09&quot; --dry-run
@@ -14134,7 +14136,9 @@ is append-only, the same reason a superseded copy keeps its row. There is <stron
 <p><code>--actor</code> is required and is checked the same way the API checks a caller:
 only role <code>beheerder</code> (held via an active, unexpired grant naming it) or a
 label in <code>WORDSWORTH_GRANT_ISSUER_LABELS</code> may delete. Any other actor is
-refused and nothing is removed.</p>
+refused and nothing is removed. In maintenance mode it exits 75 and prints
+the maintenance message on stderr instead
+(<a href="../architecture/#maintenance-mode">maintenance mode</a>).</p>
 <p><code>--dry-run</code> reports the counts it would remove, using the exact same code
 path, and stops before the first removal — no store, index or database
 change, and no <code>deleted</code> record. Each named document commits on its own, so a
@@ -14193,7 +14197,11 @@ this is not a <code>wordsworth</code> subcommand.</p>
 wordsworth-maintenance off --actor &lt;who&gt;
 wordsworth-maintenance status
 </code></pre>
-<p><strong>This change only records the state: nothing refuses a write yet.</strong> The
+<p><strong>In maintenance the paused HTTP write routes answer 503 with
+<code>Retry-After: 60</code> (see <a href="../architecture/#maintenance-mode">maintenance mode</a>);
+in maintenance <code>wordsworth-ingest</code> (also <code>--manifest</code>), <code>wordsworth-delete</code>,
+<code>wordsworth-backfill-pseudonyms</code> and <code>wordsworth-seal-originals</code> stop with
+exit 75 and the message on stderr; a <code>--dry-run</code> still reports.</strong> The
 state is derived from the key-lifecycle audit stream (no cache, no new
 table), so every replica follows at once. <code>--actor</code> is required for <code>on</code> and
 <code>off</code> and is recorded as the event's actor; there is no further role check —

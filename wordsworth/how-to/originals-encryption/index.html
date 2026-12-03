@@ -13584,6 +13584,10 @@ wordsworth-seal-originals --verify           # checks only: fails if a live docu
                                               # scan is still legacy plaintext, or a sealed
                                               # object has no usable key row
 </code></pre>
+<p>In maintenance mode a real run exits 75 and prints the maintenance message on
+stderr instead of sealing; <code>--dry-run</code> and <code>--verify</code> still run, since
+neither writes
+(<a href="../../reference/architecture/#maintenance-mode">maintenance mode</a>).</p>
 <p>A run without flags seals for real; <code>--dry-run</code> is the flag to pass first.
 The dry run reports counts (<code>objects</code>, <code>sealed</code>, <code>legacy</code>, <code>missing</code>,
 <code>unreadable</code>, <code>bytes</code>), the keys it would seal (<code>would_seal</code>) and the keys it

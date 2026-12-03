@@ -13763,6 +13763,10 @@ outage) still continues the batch, exactly as before.</p>
 <p><code>wordsworth-ingest</code> and its <code>--manifest</code> form (below) fail the same way: they
 exit non-zero, print <code>key service unavailable</code> on stderr, and do not go on to
 the next file.</p>
+<p>In maintenance mode <code>POST /ingest</code> and <code>POST /reprocess</code> answer 503 with
+<code>Retry-After: 60</code> before the upload is read; <code>wordsworth-ingest</code> (also
+<code>--manifest</code>) exits 75 instead
+(<a href="../architecture/#maintenance-mode">maintenance mode</a>).</p>
 <h2 id="ingest-racing-a-deletion">Ingest racing a deletion</h2>
 <p>Content already ingested is the live document for its bytes. Before writing
 the original, ingest locks that document's row <code>FOR SHARE</code> and checks again

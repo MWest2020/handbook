@@ -11769,6 +11769,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#maintenance-mode-for-the-cutover" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance mode for the cutover
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -13638,6 +13649,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#maintenance-mode-for-the-cutover" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance mode for the cutover
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -13935,6 +13957,26 @@ volume is built in any key-service change yet (see ADR-0009's residuals).</p>
 cluster that holds a valid service token can reach this service. Treat the
 token as the only boundary for now, and deploy the policy before relying on
 network isolation.</p>
+<h2 id="maintenance-mode-for-the-cutover">Maintenance mode for the cutover</h2>
+<p>The switch's migration (<code>key-service-cutover-switch</code>) copies wordsworth's key
+state into this service and verifies the copy; a write of that state during
+the copy would make the copy inconsistent, so there is a mode that pauses
+those writes while reads stay up.</p>
+<p><strong>What pauses.</strong> Seventeen HTTP routes (the three uploads, the two
+deletions, the role/group-role writes, the grant writes and the four console
+role writes — see <a href="../../reference/architecture/#maintenance-mode">maintenance mode</a>)
+answer 503 with <code>Retry-After: 60</code>, and the command-line writers
+(<code>wordsworth-backfill-pseudonyms</code>, <code>wordsworth-ingest</code>, <code>wordsworth-delete</code>,
+<code>wordsworth-seal-originals</code>) exit 75; reprocessing has no command and answers
+the same 503.</p>
+<p><strong>What stays up.</strong> Search, every console page, and reveal — none of them
+touches the key state the migration copies.</p>
+<p><strong>How it is switched</strong>, from a console script run where wordsworth's
+database is reachable (<a href="../../reference/cli/#wordsworth-maintenance">cli.md</a>):</p>
+<pre><code class="language-bash">wordsworth-maintenance on --actor &lt;who&gt;
+wordsworth-maintenance off --actor &lt;who&gt;
+wordsworth-maintenance status
+</code></pre>
 
 
 
