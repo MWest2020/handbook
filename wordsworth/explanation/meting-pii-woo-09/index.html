@@ -10762,6 +10762,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#besluiten-na-deze-meting-7-december-2026" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Besluiten na deze meting (7 december 2026)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -13734,6 +13745,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#besluiten-na-deze-meting-7-december-2026" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Besluiten na deze meting (7 december 2026)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -14192,6 +14214,28 @@ naar dit bestand terug te leiden is:</p>
 de PII-typen 0. De oorzaak van de eerste twee is dezelfde: het labelscript
 matcht oppervlaktes, en een naam die over een regelafbreking loopt moet apart
 worden opgegeven. Dat staat nu in de richtlijnen.</p>
+<h2 id="besluiten-na-deze-meting-7-december-2026">Besluiten na deze meting (7 december 2026)</h2>
+<p>Mark kreeg op 3 december vier vragen bij deze cijfers, elk met een standaard.
+Op 7 december, de afgesproken startdag, was er geen ander antwoord, dus de
+standaarden gelden:</p>
+<ol>
+<li><strong>De offsetverschuiving (#605) wordt alleen aan de evaluatiekant
+   opgevangen.</strong> De driver blijft zoals hij is; metingen melden beide getallen
+   (gemeten en gecorrigeerd), zoals hierboven. Er lekt niets in de pijplijn
+   (vervangen op waarde, lijsten op waarde). Wie later offsets gaat gebruiken
+   (redactie op span, markeren) bouwt eerst de controle <code>text[start:end] ==
+   e.text</code> uit #605 in.</li>
+<li><strong>Geen nieuwe allow-regels.</strong> De overdetectie van functiewoorden en
+   soortnamen (<code>ambtenaren</code>, <code>wij</code>, <code>bouwwerk</code>, …) leidt niet tot extra regels in
+   <code>allow.json</code>; de lijsten blijven zoals ze in deze meting draaiden. Een
+   allow-regel is de enige wijziging die stil tot minder pseudonimisering
+   leidt (<a href="../../how-to/detection-lists/">detection-lists</a>).</li>
+<li><strong>IBAN blijft ongewijzigd.</strong> De deterministische regex vangt de IBAN met
+   spaties en de door OCR verminkte IBANs niet; dat blijft zo.</li>
+<li><strong>Geen ongeredigeerde stukken.</strong> We vragen of verzamelen geen ongeredigeerde
+   documenten om recall te meten op wat een uitgever weglakte. Die recall
+   blijft onbekend (zie "Wat dit wel en niet zegt").</li>
+</ol>
 
 
 

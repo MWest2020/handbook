@@ -13726,6 +13726,14 @@ drop.</p>
 <li><code>check_sealed_originals.sh</code> checks in production that <code>document_keys</code> has a row,
     that the newest sealed original starts with the <code>WWENC</code> header (5 bytes read), and
     that <code>/health</code> answers. It prints counts and yes/no only.</li>
+<li><code>check_api_console.sh api|console</code> asks the installation from two sides. From
+    outside, without a key: <code>/health</code> answers, the API refuses (401) and a browser is
+    sent to the sign-in page, also on a console page. Inside the api pod, as a
+    configured caller: <code>/search</code> and <code>/hybrid</code> return hits over the pilot dossier (the
+    API); or the login form answers and sets its cookie, a browser without it is sent
+    to the form, and the document list, a document page with its tokens marked and
+    the search page answer (the console). It prints status codes and counts only,
+    never a key, a cookie or text.</li>
 </ul>
 <p>The build tools come from <code>uv run --with</code> with pinned versions: piper-tts, Playwright
 and imageio-ffmpeg. Set <code>FILM_CHROME</code> to use a Chromium other than the one Playwright
