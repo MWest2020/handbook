@@ -14455,7 +14455,9 @@ misbruik af te remmen onthouden we heel kort, alleen in het werkgeheugen en
 nooit op schijf, hoe vaak een netwerkadres het in de laatste minuut
 probeerde. Je e-mailadres gebruiken we alleen om de code te sturen; we
 bewaren het niet. Het verzoek loopt via Cloudflare, dat je IP-adres ziet
-om het verkeer af te leveren; onze eigen server schrijft het niet op.</p>
+om het verkeer af te leveren; onze eigen server schrijft het niet op. Wil
+je dat we de apparaatgegevens van je code wissen? Mail hallo@bazibo.nl; je
+code blijft daarna gewoon werken.</p>
 <p><em>English.</em> When you enter your code, Bazibo asks our server once per
 browser whether the code is valid. For that, your browser makes up a random
 number that stays on that device. On the server we keep, per code, only:
@@ -14468,7 +14470,8 @@ we remember, briefly, in memory only and never on disk, how often a network
 address tried in the last minute. Your email address is used only to send
 the code; we do not keep it. The request travels through Cloudflare, which
 sees your IP address in order to deliver the traffic; our own server does
-not write it down.</p>
+not write it down. Want us to delete the device data of your code? Mail
+hallo@bazibo.nl; your code keeps working afterwards.</p>
 <p>(Operator notes behind that text: the per-address limit keys on
 <code>CF-Connecting-IP</code>, which Cloudflare sets; on the Tailscale Funnel ingress
 to the same Service a client can set it itself and so dodge its own limit,
@@ -14477,7 +14480,8 @@ put the code in the fragment (<code>#unlock=</code>), which browsers never send 
 web server, so it does not appear in the access logs of bazibo.nl or GitHub
 Pages; Bazibo still accepts the older <code>?unlock=</code> form. See design.md O6.</p>
 <p>(Operator notes behind that text: device rows and purchase rows are kept
-for as long as the code exists; there is no expiry. uvicorn's access log
+for as long as the code exists; there is no expiry, except on request:
+<code>netnl-admin bazibo forget-devices</code>, under "Operator commands". uvicorn's access log
 skips <code>/bazibo/*</code>, and in the production topology its peer address is the
 cloudflared pod anyway. cloudflared at its default log level writes no
 per-request lines.)</p>
@@ -14545,11 +14549,44 @@ kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo mint            # print
 kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo show &lt;code-id&gt;  # devices and revocation state
 kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo revoke &lt;code-id&gt;
 kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo unrevoke &lt;code-id&gt;
+kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo forget-devices --code &lt;code&gt; [--device &lt;id&gt;] [--dry-run]
 </code></pre>
 <p><code>mint --mail --ref</code> prints only the transaction id and code id; it works
 while the feature is dormant, and it can take over a transaction the
 webhook recorded as undeliverable (no address) or parked. Plain <code>mint</code>
 prints the code and its links once; it is stored nowhere.</p>
+<p><strong>Deletion request by mail.</strong> Bazibo's Play Data safety answer says a
+user can ask for deletion by mailing hallo@bazibo.nl. What we hold per code
+is the purchase row (transaction id, code id, state; no address) and the
+activation rows (code id, keyed device fingerprint, first/last-seen date).
+A request deletes the activation rows; the purchase row stays, so the child
+keeps the unlock.</p>
+<ol>
+<li>Check that the requester owns the code: they send the code (or the mail
+   it came in), and their address is the one the purchase mail went to
+   (the Stripe receipt, or BMC's sale notification). The code alone is
+   not proof: it may have been shared. If it does not match, ask; do not
+   delete.</li>
+<li>Count first:
+   <code>kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo forget-devices --code &lt;code&gt; --dry-run</code></li>
+<li>Delete: the same without <code>--dry-run</code> (<code>--device &lt;id&gt;</code> for only one
+   device, if they name it: 32 hex characters or a UUID). It prints
+   <code>removed N device rows for code ****abcd (code_id …)</code> and writes the
+   audit event <code>bazibo-forget-devices</code> (code id, scope, count).</li>
+<li>Reply that the device data is gone, that the code still works, and
+   that a device using it again is counted anew.</li>
+</ol>
+<p>It deletes only <code>bazibo_device</code> rows of that code: never the purchase
+(<code>bazibo_issuance</code>), a revocation (<code>bazibo_revoked</code>) or another code's
+rows. Because a device's place in the limit follows insertion order,
+forgetting devices frees their places, and it lowers the count toward
+automatic revocation too: a code that reaches <code>NETNL_BAZIBO_AUTO_REVOKE_AT</code>
+(100) distinct devices again after a forget is revoked again, even one you
+unrevoked by hand before. An invalid code, a code with no
+purchase and no devices, or a <code>--device</code> not recorded for that code exits 1
+and deletes nothing. The code is printed masked to its last 4 characters;
+passing it on the command line keeps it in the shell history of the machine
+you run <code>kubectl</code> from, so clear that line if it matters.</p>
 <p><strong>API poller (dormant).</strong> <code>netnl-admin bazibo poll</code> reads BMC's legacy
 developer API (<code>GET /v1/extras</code>: <code>purchase_id</code>, <code>purchased_on</code>,
 <code>purchase_is_revoked</code>, <code>purchase_amount</code>, <code>purchase_currency</code>,
@@ -14664,8 +14701,8 @@ The revocation list is the <code>bazibo_revoked</code> table (<code>code_id</cod
 </tr>
 <tr>
 <td><code>NETNL_BAZIBO_ALLOWED_ORIGINS</code></td>
-<td><code>https://bazibo.nl,https://mwest2020.github.io</code></td>
-<td>CORS origins.</td>
+<td><code>https://bazibo.nl,https://mwest2020.github.io,https://localhost,capacitor://localhost</code></td>
+<td>CORS origins: the website, its old address, and the Bazibo Android (<code>https://localhost</code>) and iOS (<code>capacitor://localhost</code>) apps, which count a code too since bazibo #174. Entries are bare <code>https://host[:port]</code> origins; <code>capacitor://localhost</code> is the one other scheme allowed.</td>
 </tr>
 <tr>
 <td><code>NETNL_BAZIBO_CLIENT_IP_HEADER</code></td>
