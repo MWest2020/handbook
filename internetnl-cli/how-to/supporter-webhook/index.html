@@ -8523,6 +8523,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#mint-without-a-kubeconfig-netnl-admin-serve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mint without a kubeconfig: netnl-admin-serve
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#settings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -13984,6 +13995,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#mint-without-a-kubeconfig-netnl-admin-serve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mint without a kubeconfig: netnl-admin-serve
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#settings" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -14555,6 +14577,52 @@ kubectl -n netnl exec deploy/netnl -- netnl-admin bazibo forget-devices --code &
 while the feature is dormant, and it can take over a transaction the
 webhook recorded as undeliverable (no address) or parked. Plain <code>mint</code>
 prints the code and its links once; it is stored nowhere.</p>
+<h3 id="mint-without-a-kubeconfig-netnl-admin-serve">Mint without a kubeconfig: <code>netnl-admin-serve</code></h3>
+<p>Mark, 14 Dec 2026: the only cluster admin access lived on one laptop
+(jumpy), so when it broke no code could be minted. <code>netnl-admin-serve</code> is
+a second, separate process with the operator's plain mint and revoke over
+HTTP. It runs as its own pod (<code>netnl-admin</code> in the homelab), reachable only
+on the tailnet: the public paths (Tailscale Funnel and Cloudflare Tunnel)
+point at the facade's Service, which does not select this pod, and a
+NetworkPolicy admits only its own tailnet proxy.</p>
+<pre><code class="language-sh">TOKEN_FILE=~/.config/bazibo-unlock/admin-mint.token   # 0600, operator copy
+curl -sS -X POST https://netnl-admin.&lt;tailnet&gt;.ts.net/bazibo/admin/mint \
+  -H &quot;Authorization: Bearer $(cat &quot;$TOKEN_FILE&quot;)&quot; -d '{&quot;ref&quot;: &quot;teacher-pilot-01&quot;}'
+# 200 {&quot;code_id&quot;: &quot;...&quot;, &quot;code&quot;: &quot;BZB1....&quot;, &quot;links&quot;: [...], &quot;replayed&quot;: false}
+curl -sS -X POST https://netnl-admin.&lt;tailnet&gt;.ts.net/bazibo/admin/revoke \
+  -H &quot;Authorization: Bearer $(cat &quot;$TOKEN_FILE&quot;)&quot; -d '{&quot;code_id&quot;: &quot;&lt;20 hex&gt;&quot;}'
+</code></pre>
+<ul>
+<li><strong>Token.</strong> The server holds only <code>NETNL_BAZIBO_ADMIN_TOKEN_SHA256</code>, the
+  SHA-256 (hex) of a 32-byte random token; the token itself stays with the
+  operator. A hash of a random 256-bit token reveals nothing, so it may sit
+  in the (public) homelab manifest. Without a valid hash the routes answer
+  503 <code>{"error":"off"}</code> and the server still starts, so a configuration
+  mistake never takes anything else down. Rotate: new token
+  (<code>openssl rand -hex 32</code>), its hash in the manifest, a rollout.</li>
+<li><strong>What a mint writes.</strong> The same <code>bazibo_issuance</code> row as <code>netnl-admin
+  bazibo mint</code> (state <code>delivered</code>), with <code>txn_id</code> <code>admin-ref-&lt;ref&gt;</code> or
+  <code>admin-&lt;code_id&gt;</code>, and an audit row <code>bazibo-admin-mint</code>. Logs carry the
+  code id only, never the code or the token. Admin rows never count toward
+  the buyers' hourly cap (<code>NETNL_SUPPORTER_MAX_PER_HOUR</code>), so operator mints
+  cannot block a paying buyer. The prefix <code>admin-</code> is reserved: a BMC webhook,
+  the poller or <code>mint --ref</code> with such a transaction id is ignored.</li>
+<li><strong><code>ref</code></strong> (optional, <code>[a-z0-9][a-z0-9._-]{0,63}</code>, no names or addresses):
+  the same <code>ref</code> always answers the same code (<code>"replayed": true</code>), so a
+  script that lost the response retries without minting a second code.</li>
+<li><strong>Caps.</strong> <code>NETNL_BAZIBO_ADMIN_MINT_PER_HOUR</code> (20) and
+  <code>NETNL_BAZIBO_ADMIN_MINT_PER_DAY</code> (60) new codes, counted from the
+  database (a restart does not reset them), then 429 <code>cap</code>;
+  <code>NETNL_BAZIBO_ADMIN_AUTH_FAILURES_PER_MINUTE</code> (10) failed tokens a minute,
+  then 429 <code>rate</code> for everyone until the minute is over.</li>
+<li><strong>Listener.</strong> <code>NETNL_ADMIN_HOST</code> (default <code>127.0.0.1</code>) and
+  <code>NETNL_ADMIN_PORT</code> (default <code>8001</code>). It loads the facade's full settings
+  with the facade's own loader (same refusal of a half configuration, same
+  public-key check of the signing key), so give it the facade's environment
+  (ConfigMap and Secrets); it uses only the database and the signing key,
+  and sends no mail.</li>
+<li><strong>Kill switch.</strong> Remove the hash (routes off) or scale the pod to 0.</li>
+</ul>
 <p><strong>Deletion request by mail.</strong> Bazibo's Play Data safety answer says a
 user can ask for deletion by mailing hallo@bazibo.nl. What we hold per code
 is the purchase row (transaction id, code id, state; no address) and the
